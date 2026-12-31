@@ -1,0 +1,2090 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Target Find · 多路流无人机视觉追踪与告警平台</title>
+  <style>
+    :root {
+      --bg: #080c14;
+      --surface: #111827;
+      --surface-2: #0d1320;
+      --border: #1e293b;
+      --border-light: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.15);
+      --amber: #f59e0b;
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at top right, #111c33 0%, var(--bg) 45%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* --- Top Navigation Bar --- */
+    header {
+      height: 56px;
+      padding: 0 20px;
+      background: rgba(17, 24, 39, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+    }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+    .ver-tag {
+      font-size: 11px; padding: 2px 6px; border-radius: 4px;
+      background: var(--blue-soft); color: #60a5fa; font-weight: 600;
+    }
+
+    /* Multi-stream task tabs in header */
+    .task-tabs {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 4px 0;
+    }
+    .task-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.15s;
+    }
+    .task-tab:hover { border-color: var(--border-light); color: var(--text); }
+    .task-tab.active {
+      background: rgba(59, 130, 246, 0.16);
+      border-color: var(--blue);
+      color: #fff;
+    }
+    .task-dot { width: 7px; height: 7px; border-radius: 50%; background: #475569; }
+    .task-dot.live { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+    .task-tab .t-close {
+      margin-left: 2px; opacity: 0.55; font-size: 13px; line-height: 1;
+    }
+    .task-tab .t-close:hover { opacity: 1; color: #fca5a5; }
+    .btn-add-task {
+      padding: 6px 10px; border-radius: 8px; border: 1px dashed var(--border-light);
+      background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; white-space: nowrap;
+    }
+    .btn-add-task:hover { border-color: var(--accent); color: var(--accent); }
+
+    .header-right {
+      display: flex; align-items: center; gap: 8px; white-space: nowrap;
+    }
+    .pill {
+      font-size: 11px; padding: 4px 10px; border-radius: 999px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+    }
+    .pill.live { background: var(--accent-soft); color: #34d399; border-color: rgba(16, 185, 129, 0.4); }
+    .pill.push { background: var(--blue-soft); color: #60a5fa; border-color: rgba(59, 130, 246, 0.45); }
+    .api-link {
+      font-size: 12px; color: var(--muted); text-decoration: none;
+      padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border);
+    }
+    .api-link:hover { color: #fff; border-color: var(--border-light); }
+
+    /* --- Main Workspace Layout --- */
+    main {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 490px 1fr;
+      gap: 16px;
+      padding: 14px 20px;
+      max-width: 1920px;
+      width: 100%;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    @media (max-width: 1180px) {
+      body { height: auto; overflow-y: auto; }
+      main { grid-template-columns: 1fr; overflow: visible; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Left Sidebar Tabs */
+    .side-nav {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .side-nav button {
+      padding: 12px 8px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .side-nav button:hover { color: var(--text); }
+    .side-nav button.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(16, 185, 129, 0.06);
+    }
+    .side-pane {
+      padding: 14px 16px;
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .side-pane.active { display: flex; }
+
+    /* Controls & Inputs */
+    .section-title {
+      font-size: 12px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.6px; color: var(--muted);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .hint { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > * { flex: 1; }
+    label.field-lbl { font-size: 11.5px; color: var(--muted); display: block; margin-bottom: 4px; }
+    input[type="text"], input[type="number"], select {
+      width: 100%; padding: 8px 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 7px; color: var(--text); font-size: 12.5px;
+      outline: none;
+    }
+    input[type="text"]:focus, input[type="number"]:focus, select:focus { border-color: var(--blue); }
+    input[type="file"] { font-size: 12px; color: var(--muted); }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    button {
+      padding: 8px 12px; border-radius: 7px; border: 1px solid transparent;
+      font-size: 12.5px; font-weight: 600; cursor: pointer; transition: 0.15s;
+    }
+    .btn-primary { background: var(--accent); color: #052e16; }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-blue:hover { filter: brightness(1.1); }
+    .btn-danger { background: var(--danger-soft); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+    .btn-danger:hover { background: var(--danger); color: #fff; }
+    .btn-ghost { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+    .btn-ghost:hover { color: var(--text); border-color: var(--border-light); }
+    .btn-ghost.on { background: var(--accent-soft); color: #34d399; border-color: rgba(16, 185, 129, 0.45); }
+
+    /* Interactive Annotation Canvas */
+    .tool-bar { display: flex; gap: 5px; }
+    .tool-btn {
+      flex: 1; padding: 6px 6px; font-size: 11.5px; border-radius: 6px;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+    }
+    .tool-btn.active {
+      background: var(--accent-soft); color: #34d399; border-color: var(--accent);
+    }
+    .zoom-bar {
+      display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted);
+    }
+    .zoom-bar button {
+      padding: 3px 8px; font-size: 11.5px; background: var(--surface-2);
+      color: var(--text); border: 1px solid var(--border); border-radius: 5px;
+    }
+    .zoom-bar button:hover { border-color: var(--accent); color: var(--accent); }
+    .zoom-val { min-width: 44px; text-align: center; color: #fff; font-variant-numeric: tabular-nums; }
+
+    .canvas-wrap {
+      position: relative; width: 100%; height: 290px;
+      background: #060911; border: 1px dashed var(--border-light);
+      border-radius: 8px; overflow: hidden;
+      display: flex; align-items: center; justify-content: center; user-select: none;
+    }
+    #refCanvas { width: 100%; height: 100%; cursor: crosshair; display: none; }
+    .canvas-placeholder { text-align: center; color: var(--muted); font-size: 12.5px; padding: 20px; }
+
+    /* Dropdown Pool for Adding Existing Profiles */
+    .pool-anchor { position: relative; }
+    .profile-pool-drop {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      z-index: 60;
+      background: #0f172a;
+      border: 1px solid var(--border-light);
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      flex-direction: column;
+      gap: 8px;
+    }
+    .profile-pool-drop.open { display: flex; }
+    .pool-tags {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      max-height: 170px; overflow-y: auto;
+    }
+    .pool-tag {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 999px;
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      color: #dbeafe; font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: 0.15s;
+    }
+    .pool-tag:hover { border-color: #60a5fa; background: rgba(59, 130, 246, 0.25); }
+    .pool-tag.picked {
+      background: var(--blue);
+      border-color: #93c5fd;
+      color: #fff;
+      box-shadow: 0 0 0 1px rgba(147, 197, 253, 0.5);
+    }
+    .pool-tag img { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; }
+    .pool-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding-top: 6px; border-top: 1px solid var(--border);
+    }
+
+    /* Target Tag Pills: Distinct styles for Profile vs Custom targets */
+    .tag-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      min-height: 44px;
+      align-items: center;
+    }
+    .target-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .target-tag.from-profile {
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.5);
+      color: #dbeafe;
+    }
+    .target-tag.from-custom {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px dashed rgba(245, 158, 11, 0.65);
+      color: #fef3c7;
+    }
+    .target-tag:hover { filter: brightness(1.15); }
+    .target-tag.selected {
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.78);
+    }
+    .target-tag.paused { opacity: 0.45; }
+    .target-tag .tdot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .target-tag .tbadge {
+      font-size: 9.5px; padding: 1px 4px; border-radius: 4px; font-weight: 700;
+    }
+    .target-tag.from-profile .tbadge { background: rgba(59, 130, 246, 0.35); color: #93c5fd; }
+    .target-tag.from-custom .tbadge { background: rgba(245, 158, 11, 0.35); color: #fcd34d; }
+    .target-tag .tcnt { font-size: 11px; opacity: 0.75; font-weight: 500; }
+    .target-tag .tdel {
+      margin-left: 2px; font-size: 13px; opacity: 0.7; line-height: 1; padding: 0 2px;
+    }
+    .target-tag .tdel:hover { opacity: 1; color: #f87171; }
+
+    /* Save-to-Profile Modal */
+    .modal-mask {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(2, 6, 15, 0.72);
+      backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-mask.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--border-light);
+      border-radius: 12px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+    .modal-title { font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+    .dup-box {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+    .dup-box.show { display: flex; }
+    .dup-list { display: flex; flex-direction: column; gap: 5px; max-height: 130px; overflow-y: auto; }
+    .dup-opt {
+      display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+      border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border);
+      font-size: 12px; cursor: pointer;
+    }
+    .dup-opt:hover { border-color: var(--amber); }
+
+    .editor-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 11px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+    }
+    .editor-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .editor-title { font-size: 13px; font-weight: 700; flex: 1; display: flex; align-items: center; gap: 7px; }
+
+    .view-strip { display: flex; gap: 7px; flex-wrap: wrap; }
+    .view-chip {
+      position: relative; width: 60px; height: 60px; border-radius: 6px;
+      overflow: hidden; border: 1px solid var(--border-light); background: #060911;
+    }
+    .view-chip img { width: 100%; height: 100%; object-fit: cover; }
+    .view-chip .vdel {
+      position: absolute; right: 2px; top: 2px; width: 17px; height: 17px; padding: 0;
+      border-radius: 50%; background: rgba(239, 68, 68, 0.9); color: #fff; font-size: 11px; line-height: 16px;
+    }
+
+    /* Accordion Profile Rows */
+    .profile-row-wrap {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .profile-row {
+      display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+      cursor: pointer; transition: 0.15s;
+    }
+    .profile-row:hover { background: rgba(255, 255, 255, 0.03); }
+    .profile-row img { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: #060911; flex-shrink: 0; }
+    .profile-row .pinfo { flex: 1; min-width: 0; }
+    .profile-row .pname { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .profile-row .pmeta { font-size: 11px; color: var(--muted); }
+    .profile-row .pchev { font-size: 11px; color: var(--muted); margin-right: 4px; transition: 0.15s; }
+    .profile-row-wrap.expanded .pchev { transform: rotate(90deg); color: var(--accent); }
+    .profile-views-drawer {
+      display: none;
+      padding: 8px 10px 10px;
+      border-top: 1px solid var(--border);
+      background: rgba(6, 9, 17, 0.55);
+    }
+    .profile-row-wrap.expanded .profile-views-drawer { display: block; }
+
+    .sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .slider-card {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px;
+    }
+    .slider-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; }
+    .slider-desc { font-size: 10.5px; color: var(--muted); line-height: 1.4; margin-top: 4px; }
+
+    .chk-row { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--text); }
+    .chk-row label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+
+    .alert-feed {
+      display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto;
+    }
+    .alert-item {
+      padding: 7px 9px; border-radius: 7px; background: var(--surface-2);
+      border: 1px solid var(--border); font-size: 11.5px; display: flex; flex-direction: column; gap: 2px;
+    }
+    .alert-item .atop { display: flex; justify-content: space-between; font-weight: 600; }
+    .alert-item .ameta { color: var(--muted); font-size: 11px; }
+
+    /* Right Monitoring Viewport */
+    .monitor-body {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .stream-toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+      flex-shrink: 0;
+    }
+    .seg-group {
+      display: inline-flex; background: var(--bg); padding: 3px; border-radius: 7px; border: 1px solid var(--border);
+    }
+    .seg-group button {
+      padding: 5px 11px; font-size: 12px; border-radius: 5px; background: transparent; color: var(--muted);
+    }
+    .seg-group button.active { background: var(--blue); color: #fff; }
+
+    .video-stage {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr;
+      gap: 10px;
+      overflow: hidden;
+    }
+    .video-stage.dual { grid-template-columns: 1fr 1fr; }
+    @media (max-width: 900px) { .video-stage.dual { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+
+    .video-card {
+      position: relative;
+      background: #04070d;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: hidden;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .video-card img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .video-tag {
+      position: absolute; top: 10px; left: 10px; z-index: 2;
+      padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: 700;
+      background: rgba(8, 12, 20, 0.78); border: 1px solid var(--border-light); color: #e2e8f0;
+    }
+    .video-tag.ai { border-color: rgba(16, 185, 129, 0.6); color: #34d399; }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    @media (max-width: 960px) { .metrics { grid-template-columns: repeat(3, 1fr); } }
+    .metric {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+    }
+    .metric .k { font-size: 11px; color: var(--muted); }
+    .metric .v { font-size: 17px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .metric .v.good { color: #34d399; }
+
+    .toast {
+      font-size: 12px; padding: 8px 11px; border-radius: 7px;
+      background: var(--blue-soft); border: 1px solid rgba(59, 130, 246, 0.35); color: #bfdbfe;
+      min-height: 34px; display: flex; align-items: center; flex-shrink: 0;
+    }
+    .toast.err { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.4); color: #fecaca; }
+    .empty-box { text-align: center; padding: 16px; color: var(--muted); font-size: 12px; border: 1px dashed var(--border); border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <!-- 顶部多路流导航栏 -->
+  <header>
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>Target Find</span>
+      <span class="ver-tag">v2.0</span>
+    </div>
+
+    <div class="task-tabs" id="taskTabs"></div>
+    <button class="btn-add-task" id="btnNewTask">＋ 新建直播通道</button>
+
+    <div class="header-right">
+      <span id="runBadge" class="pill">分析未运行</span>
+      <span id="pushBadge" class="pill">未推流</span>
+      <a class="api-link" href="/docs" target="_blank">API 文档</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- 左侧控制与标注工作区 -->
+    <section class="panel">
+      <div class="side-nav">
+        <button class="active" data-tab="paneTargets">🎯 目标与标注</button>
+        <button data-tab="paneProfiles">📦 目标档案库</button>
+        <button data-tab="paneSettings">⚙️ 调参与告警</button>
+      </div>
+
+      <!-- Tab 1: 目标与标注 -->
+      <div class="side-pane active" id="paneTargets">
+        <!-- 单行双按钮：左长（下拉档案标签池）+ 右短（一键新增默认目标） -->
+        <div class="pool-anchor" id="poolAnchor">
+          <div class="row">
+            <button class="btn-blue" id="btnToggleProfilePool" style="flex:1.7;">📦 选择已有目标 ▾</button>
+            <button class="btn-primary" id="btnCreateTarget" style="flex:1;">＋ 新增目标</button>
+          </div>
+          <div class="profile-pool-drop" id="profilePoolDrop">
+            <input type="text" id="poolSearchInput" placeholder="🔍 筛选档案库标签（可点击多选）..." />
+            <div class="pool-tags" id="poolTagsContainer">
+              <span style="font-size:12px; color:var(--muted);">档案库暂无目标</span>
+            </div>
+            <div class="pool-footer">
+              <span style="font-size:11.5px; color:var(--muted);" id="poolPickedHint">已选 0 个</span>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="btn-ghost" id="btnPoolCancel" style="padding:4px 10px; font-size:11.5px;">取消</button>
+                <button type="button" class="btn-primary" id="btnPoolConfirm" style="padding:4px 12px; font-size:11.5px;">确认添加</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 已选和自建的目标标签栏（蓝=档案目标，橙=自建目标） -->
+        <div class="section-title">
+          <span>追踪目标标签（点击编辑特征 · 蓝=档案 / 橙=自建）</span>
+          <span id="targetCountBadge">0 / 6</span>
+        </div>
+        <div class="tag-bar" id="targetTagBar">
+          <span style="font-size:12px; color:var(--muted);">暂无目标，请点击上方「添加已有目标」或「＋ 新增目标」</span>
+        </div>
+
+        <!-- 点击目标标签后展示的特征管理区（默认收起画布，点「＋ 添加特征」后展开） -->
+        <div class="editor-box" id="targetEditorBox" style="display:none;">
+          <div class="editor-head">
+            <div class="editor-title">
+              <span id="editorColorDot" style="width:10px;height:10px;border-radius:50%;background:var(--accent);"></span>
+              <span id="editorTargetName">未选择目标</span>
+            </div>
+            <button class="btn-ghost" id="btnSaveCurrentToProfile" style="padding:4px 8px; font-size:11px;" title="将当前目标及其特征保存到目标档案库">存入档案库</button>
+            <button class="btn-ghost" id="btnToggleCurrentTarget" style="padding:4px 8px; font-size:11px;">暂停</button>
+          </div>
+
+          <!-- 开放文本提示词（英文，可选；纯文本模式自动跳过 DINOv2 更快） -->
+          <div class="row">
+            <input type="text" id="editorTextPrompt" placeholder="开放文本提示（英文，如 hand, person，可选）" />
+            <button class="btn-blue" id="btnApplyTextPrompt" style="flex:0 0 86px; padding:7px 10px; font-size:12px;">应用文本</button>
+          </div>
+
+          <!-- 默认展示的展开入口按钮 -->
+          <button class="btn-primary" id="btnOpenFeatureEditor">＋ 添加特征</button>
+
+          <!-- 点击「＋ 添加特征」后才展开的框选标注区 -->
+          <div id="featureCanvasSection" style="display:none; flex-direction:column; gap:10px;">
+            <input type="file" id="fileInput" accept="image/*" style="display:none;" />
+
+            <div class="tool-bar">
+              <button class="tool-btn active" data-mode="smart">智能选区(框/点)</button>
+              <button class="tool-btn" data-mode="lasso">套索</button>
+              <button class="tool-btn" data-mode="polygon">多边形</button>
+              <button class="tool-btn" data-mode="rect">矩形</button>
+              <button class="tool-btn" id="btnUndoPt" style="flex:0 0 46px;">撤销</button>
+            </div>
+
+            <div class="zoom-bar">
+              <button id="btnZoomOut">－</button>
+              <span class="zoom-val" id="zoomLabel">100%</span>
+              <button id="btnZoomIn">＋</button>
+              <button id="btnZoomReset">重置</button>
+              <button id="btnFocusTarget">聚焦目标</button>
+              <button id="btnClearCanvasImg" style="margin-left:auto;" title="清空当前图片重新选择">换图</button>
+            </div>
+
+            <div class="canvas-wrap" id="canvasWrap" style="height:250px;">
+              <div class="canvas-placeholder" id="canvasPlaceholder" style="display:flex; flex-direction:column; align-items:center; gap:12px;">
+                <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+                  <label for="fileInput" class="btn-ghost" style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; color:var(--text); border:1px solid var(--border-light); padding:8px 14px; font-size:12.5px; font-weight:600; border-radius:7px;">📁 选择本地照片</label>
+                  <button type="button" class="btn-ghost" id="btnSnapView" style="border-color:rgba(16,185,129,0.55); color:#34d399; padding:8px 14px;">📷 截取当前帧补录</button>
+                </div>
+                <span style="font-size:11.5px; color:var(--muted);">选择照片后可直接拖拽粗框自动抠图 · 滚轮缩放 · 空格平移</span>
+              </div>
+              <canvas id="refCanvas"></canvas>
+            </div>
+
+            <p class="hint" id="modeHint">智能选区：拖拽粗框自动完整抠图（推荐），或单击点选；拖动白色顶点微调边缘，右键删点，双击边线加点。</p>
+
+            <div class="row">
+              <button class="btn-primary" id="btnAddFeature">添加特征</button>
+              <button class="btn-ghost" id="btnCloseFeatureEditor" style="flex:0 0 76px;">收起</button>
+            </div>
+          </div>
+
+          <div class="section-title" style="margin-top:2px;">
+            <span>该目标已录入特征（<span id="editorFeatureCount">0</span>/6）</span>
+          </div>
+          <div class="view-strip" id="editorFeatureStrip">
+            <span style="font-size:11.5px; color:var(--muted);">尚未录入特征，请点击上方「＋ 添加特征」</span>
+          </div>
+        </div>
+
+        <div class="toast" id="refToast">请先从档案库添加已有目标，或输入名称新增目标。</div>
+      </div>
+
+      <!-- Tab 2: 目标档案库 (极简管理：模糊搜索 + 点击展开特征可单删 + 单删除按钮二次确认) -->
+      <div class="side-pane" id="paneProfiles">
+        <input type="text" id="profileSearchInput" placeholder="🔍 输入关键词模糊搜索目标档案..." />
+        <div class="toast" id="profileToast">点击任意档案行可展开查看或删除其录入的特征图。</div>
+        <div class="target-list" id="profileList" style="display:flex; flex-direction:column; gap:8px;">
+          <div class="empty-box">暂无已保存档案</div>
+        </div>
+      </div>
+
+      <!-- Tab 3: 灵敏度调参与 Webhook 告警 -->
+      <div class="side-pane" id="paneSettings">
+        <div class="section-title"><span>匹配灵敏度与诊断开关</span></div>
+        <div class="sliders">
+          <div class="slider-card">
+            <div class="slider-head"><span>激活阈值 (High)</span><strong id="valHigh">0.62</strong></div>
+            <input type="range" id="slHigh" min="0.35" max="0.90" step="0.01" value="0.62" />
+            <div class="slider-desc">新目标首次画框门槛。高防误报，低易召回远景目标。</div>
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>维持阈值 (Low)</span><strong id="valLow">0.48</strong></div>
+            <input type="range" id="slLow" min="0.25" max="0.85" step="0.01" value="0.48" />
+            <div class="slider-desc">已锁定目标持续跟踪下限，调低减少模糊/晃动闪烁。</div>
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>颜色权重</span><strong id="valColor">0.18</strong></div>
+            <input type="range" id="slColor" min="0.00" max="0.50" step="0.02" value="0.18" />
+            <div class="slider-desc">HSV 颜色占比。色彩醒目可调高，逆光阴影建议调低。</div>
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>检测帧间隔</span><strong id="valInt">2</strong></div>
+            <input type="range" id="slInt" min="1" max="6" step="1" value="2" />
+            <div class="slider-desc">每隔几帧全图检测，中间靠光流补齐。1 最灵敏。</div>
+          </div>
+        </div>
+
+        <div class="chk-row" style="padding: 6px 2px;">
+          <label><input type="checkbox" id="chkDebugOverlay" /> 显示框内诊断信息与低分候选框</label>
+          <label><input type="checkbox" id="chkSahi" checked /> 丢失目标时启用 2×2 切片找回小目标</label>
+        </div>
+
+        <div class="section-title" style="margin-top: 4px;"><span>结构化告警与 Webhook 外发</span></div>
+        <div class="chk-row">
+          <label><input type="checkbox" id="chkAlertEnabled" /> 启用 Webhook 自动推送</label>
+          <label><input type="checkbox" id="chkAlertSnap" checked /> 附带 Base64 抓拍图</label>
+        </div>
+        <div>
+          <label class="field-lbl">Webhook 接收地址 (HTTP POST JSON)</label>
+          <input type="text" id="webhookUrl" placeholder="http://127.0.0.1:9000/api/webhook/target" />
+        </div>
+        <div class="row">
+          <div>
+            <label class="field-lbl">持续停留触发 (秒)</label>
+            <input type="number" id="alertDwell" value="3" min="0.5" step="0.5" />
+          </div>
+          <div>
+            <label class="field-lbl">同事件冷却 (秒)</label>
+            <input type="number" id="alertCooldown" value="5" min="0.5" step="0.5" />
+          </div>
+        </div>
+        <div class="chk-row">
+          <label><input type="checkbox" class="ev-chk" value="target_appeared" checked /> 目标出现</label>
+          <label><input type="checkbox" class="ev-chk" value="target_dwelling" checked /> 持续停留</label>
+          <label><input type="checkbox" class="ev-chk" value="target_lost" checked /> 目标离开</label>
+        </div>
+        <div class="row">
+          <button class="btn-blue" id="btnSaveAlert">保存告警配置</button>
+          <button class="btn-ghost" id="btnTestAlert" style="flex:0 0 120px;">发送测试告警</button>
+        </div>
+        <div class="toast" id="alertToast">告警事件会自动记录到下方时间线，启用后同步外发 Webhook。</div>
+
+        <div class="section-title"><span>最近告警事件</span></div>
+        <div class="alert-feed" id="alertFeed">
+          <div class="empty-box">暂无告警记录</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧实时监控台 -->
+    <section class="panel">
+      <div class="monitor-body">
+        <!-- 流地址配置与独立启停 -->
+        <div class="row">
+          <div style="flex:1.4;">
+            <label class="field-lbl">源直播流 / 本地测试视频路径</label>
+            <input type="text" id="inputUrl" placeholder="rtmp://127.0.0.1:1935/live/raw" />
+          </div>
+          <div style="flex:1.2;">
+            <label class="field-lbl">AI 重推流地址 (RTMP)</label>
+            <input type="text" id="outputUrl" placeholder="rtmp://127.0.0.1:1935/live/ai" />
+          </div>
+          <div style="flex:0 0 72px;">
+            <label class="field-lbl">FPS</label>
+            <input type="number" id="outputFps" value="25" min="5" max="60" />
+          </div>
+        </div>
+
+        <div class="stream-toolbar">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <button class="btn-blue" id="btnToggleAnalysis">▶ 启动实时分析</button>
+            <button class="btn-primary" id="btnTogglePush">📡 开启推流</button>
+          </div>
+
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <button class="btn-ghost" id="btnToggleViewMode" title="在单画面 AI 预览与原始/AI 双画面并排对比之间切换">⊞ 双画面对比</button>
+            <button class="btn-ghost" id="btnQuickDebug" title="在目标框下方显示 DINO/颜色/检测置信度与被过滤候选框">🔍 诊断信息: 关</button>
+          </div>
+        </div>
+
+        <!-- 单画面 / 双画面对比视频区 -->
+        <div class="video-stage" id="videoStage">
+          <div class="video-card" id="rawVideoCard" style="display:none;">
+            <span class="video-tag">原始源流 (RAW)</span>
+            <img id="rawPreviewImg" alt="Raw Live Stream" />
+          </div>
+          <div class="video-card">
+            <span class="video-tag ai">AI 实时追踪流</span>
+            <img id="aiPreviewImg" alt="AI Annotated Live Stream" />
+          </div>
+        </div>
+
+        <!-- 实时遥测仪表盘 -->
+        <div class="metrics">
+          <div class="metric"><div class="k">输入帧率</div><div class="v" id="mInFps">0.0</div></div>
+          <div class="metric"><div class="k">输出帧率</div><div class="v good" id="mOutFps">0.0</div></div>
+          <div class="metric"><div class="k">AI 推理耗时</div><div class="v" id="mInfer">0.0 ms</div></div>
+          <div class="metric"><div class="k">光流跟踪</div><div class="v" id="mGmc">0.0 ms</div></div>
+          <div class="metric"><div class="k">锁定目标</div><div class="v good" id="mTracks">0</div></div>
+          <div class="metric"><div class="k">编码器 / 告警</div><div class="v" style="font-size:13px;" id="mEnc">-</div></div>
+        </div>
+
+        <div class="toast" id="streamToast">就绪：请选择或上传参考目标，然后启动实时分析。</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 存入档案库（带模糊查重与双选项）弹窗 -->
+  <div class="modal-mask" id="saveProfileModal">
+    <div class="modal-card">
+      <div class="modal-title">
+        <span>存入目标档案库</span>
+        <button class="btn-ghost" id="btnCloseModal" style="padding:2px 8px; font-size:12px;">✕</button>
+      </div>
+      <div>
+        <label class="field-lbl">目标名称</label>
+        <input type="text" id="modalProfileName" placeholder="请输入清晰的目标名称（如：白色越野车）" />
+      </div>
+      <div class="dup-box" id="modalDupBox">
+        <div style="font-size:12px; color:#fcd34d; font-weight:600;" id="modalDupTitle">档案库中检测到相似目标：</div>
+        <div class="dup-list" id="modalDupList"></div>
+        <div class="row" style="margin-top:4px;">
+          <button class="btn-primary" id="btnModalSaveNew">仍保存为新目标</button>
+          <button class="btn-blue" id="btnModalAppendOld">补充到选中旧目标</button>
+        </div>
+      </div>
+      <div class="row" id="modalPrimaryRow">
+        <button class="btn-ghost" id="btnModalCancel" style="flex:0 0 90px;">取消</button>
+        <button class="btn-primary" id="btnModalConfirm">保存到档案库</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Global State & Multi-Stream Task Switching
+    // =========================================================================
+    let currentTaskId = "default";
+    let allTasks = [];
+    let currentTargets = [];
+    let selectedTargetId = null;
+    let customTargetSeq = 1;
+    let allProfiles = [];
+    let expandedProfileIds = new Set();
+    let defaultsCfg = { input_url: "", output_url: "", output_fps: 25 };
+    let dualViewMode = false;
+    let isTaskRunning = false;
+    let isTaskPushing = false;
+    let statsWs = null;
+
+    const refToast = document.getElementById("refToast");
+    const profileToast = document.getElementById("profileToast");
+    const alertToast = document.getElementById("alertToast");
+    const streamToast = document.getElementById("streamToast");
+
+    function setToast(el, text, isErr = false) {
+      el.textContent = text;
+      el.classList.toggle("err", isErr);
+    }
+
+    // Sidebar tab switch
+    document.querySelectorAll(".side-nav button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".side-nav button").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".side-pane").forEach((p) => p.classList.toggle("active", p.id === btn.dataset.tab));
+      });
+    });
+
+    // Dual-view toggle
+    const videoStage = document.getElementById("videoStage");
+    const rawVideoCard = document.getElementById("rawVideoCard");
+    const aiPreviewImg = document.getElementById("aiPreviewImg");
+    const rawPreviewImg = document.getElementById("rawPreviewImg");
+
+    function refreshVideoFeeds() {
+      const ts = Date.now();
+      aiPreviewImg.src = `/api/tasks/${currentTaskId}/preview/ai?t=${ts}`;
+      if (dualViewMode) {
+        rawVideoCard.style.display = "flex";
+        videoStage.classList.add("dual");
+        rawPreviewImg.src = `/api/tasks/${currentTaskId}/preview/raw?t=${ts}`;
+      } else {
+        rawVideoCard.style.display = "none";
+        videoStage.classList.remove("dual");
+        rawPreviewImg.removeAttribute("src");
+      }
+    }
+
+    const btnToggleAnalysis = document.getElementById("btnToggleAnalysis");
+    const btnTogglePush = document.getElementById("btnTogglePush");
+    const btnToggleViewMode = document.getElementById("btnToggleViewMode");
+
+    function syncToggleButtons() {
+      if (isTaskRunning) {
+        btnToggleAnalysis.textContent = "■ 停止实时分析";
+        btnToggleAnalysis.className = "btn-danger";
+      } else {
+        btnToggleAnalysis.textContent = "▶ 启动实时分析";
+        btnToggleAnalysis.className = "btn-blue";
+      }
+
+      if (isTaskPushing) {
+        btnTogglePush.textContent = "■ 停止推流";
+        btnTogglePush.className = "btn-danger";
+      } else {
+        btnTogglePush.textContent = "📡 开启推流";
+        btnTogglePush.className = "btn-primary";
+      }
+
+      if (dualViewMode) {
+        btnToggleViewMode.textContent = "▢ 切回单画面";
+        btnToggleViewMode.className = "btn-ghost on";
+      } else {
+        btnToggleViewMode.textContent = "⊞ 双画面对比";
+        btnToggleViewMode.className = "btn-ghost";
+      }
+    }
+
+    btnToggleViewMode.addEventListener("click", () => {
+      dualViewMode = !dualViewMode;
+      syncToggleButtons();
+      refreshVideoFeeds();
+    });
+
+    // Render top multi-stream task tabs
+    function renderTaskTabs() {
+      const container = document.getElementById("taskTabs");
+      container.innerHTML = "";
+      allTasks.forEach((t) => {
+        const div = document.createElement("div");
+        div.className = "task-tab" + (t.task_id === currentTaskId ? " active" : "");
+        const isLive = t.stats && t.stats.running;
+        div.innerHTML = `
+          <span class="task-dot ${isLive ? "live" : ""}"></span>
+          <span>${t.name}</span>
+          ${allTasks.length > 1 && t.task_id !== "default" ? '<span class="t-close" title="删除通道">×</span>' : ""}
+        `;
+        div.addEventListener("click", (e) => {
+          if (e.target.classList.contains("t-close")) return;
+          if (t.task_id !== currentTaskId) selectTask(t.task_id);
+        });
+        const closeBtn = div.querySelector(".t-close");
+        if (closeBtn) {
+          closeBtn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            const res = await fetch(`/api/tasks/${t.task_id}`, { method: "DELETE" });
+            const data = await res.json();
+            if (res.ok) {
+              allTasks = data.tasks;
+              if (currentTaskId === t.task_id) currentTaskId = allTasks[0].task_id;
+              renderTaskTabs();
+              await selectTask(currentTaskId);
+            }
+          });
+        }
+        container.appendChild(div);
+      });
+    }
+
+    document.getElementById("btnNewTask").addEventListener("click", async () => {
+      const name = prompt("请输入新直播通道名称（例如：西门无人机）：", `无人机通道 ${allTasks.length + 1}`);
+      if (name === null) return;
+      const res = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setToast(streamToast, `新建通道失败: ${data.detail}`, true);
+        return;
+      }
+      allTasks = data.tasks;
+      await selectTask(data.task.task_id);
+    });
+
+    async function selectTask(taskId) {
+      currentTaskId = taskId;
+      renderTaskTabs();
+      const res = await fetch(`/api/tasks/${taskId}/status`);
+      const data = await res.json();
+      if (!res.ok) return;
+
+      const t = data.task;
+      isTaskRunning = !!t.stats.running;
+      isTaskPushing = !!t.stats.pushing;
+      syncToggleButtons();
+      document.getElementById("inputUrl").value = t.stats.input_url || defaultsCfg.input_url;
+      document.getElementById("outputUrl").value = t.stats.output_url || defaultsCfg.output_url;
+      applyParamsToUI(t.params);
+      applyAlertConfigToUI(t.alerts);
+      renderTargets(data.targets);
+      renderAlertFeed(data.recent_alerts);
+      refreshVideoFeeds();
+      connectStatsWs(taskId);
+    }
+
+    function connectStatsWs(taskId) {
+      if (statsWs) {
+        try { statsWs.close(); } catch (_) {}
+      }
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      statsWs = new WebSocket(`${proto}://${location.host}/ws/tasks/${taskId}/stats`);
+      statsWs.onmessage = (evt) => {
+        const msg = JSON.parse(evt.data);
+        const s = msg.stats;
+        isTaskRunning = !!s.running;
+        isTaskPushing = !!s.pushing;
+        syncToggleButtons();
+
+        const runBadge = document.getElementById("runBadge");
+        runBadge.textContent = s.running ? "分析运行中" : "分析未运行";
+        runBadge.classList.toggle("live", s.running);
+
+        const pushBadge = document.getElementById("pushBadge");
+        pushBadge.textContent = s.pushing ? "RTMP 推流中" : "未推流";
+        pushBadge.classList.toggle("push", s.pushing);
+
+        document.getElementById("mInFps").textContent = s.input_fps.toFixed(1);
+        document.getElementById("mOutFps").textContent = s.output_fps.toFixed(1);
+        document.getElementById("mInfer").textContent = `${s.infer_ms.toFixed(1)} ms`;
+        document.getElementById("mGmc").textContent = `${s.gmc_ms.toFixed(1)} ms`;
+        document.getElementById("mTracks").textContent = s.active_tracks;
+        document.getElementById("mEnc").textContent = `${s.encoder_name || "-"} / ${s.alert_count}条`;
+
+        if (s.last_error) {
+          setToast(streamToast, `状态提示: ${s.last_error}`, true);
+        } else if (s.running) {
+          const modeTxt = s.pushing ? `推流中(${s.encoder_name})` : "仅网页预览";
+          setToast(streamToast, `[${s.task_name}] ${modeTxt} | 目标槽位: ${s.target_count} (${s.view_count}视角) | 总帧数: ${s.total_frames}`);
+        }
+        if (msg.recent_alerts) renderAlertFeed(msg.recent_alerts);
+      };
+    }
+
+    // =========================================================================
+    // Multi-Target Tag Bar & Selected Target Feature Workbench
+    // =========================================================================
+    function renderTargets(targets) {
+      currentTargets = targets || [];
+      document.getElementById("targetCountBadge").textContent = `${currentTargets.length} / 6`;
+
+      // Ensure selectedTargetId remains valid
+      if (selectedTargetId && !currentTargets.some((t) => t.target_id === selectedTargetId)) {
+        selectedTargetId = null;
+      }
+      if (!selectedTargetId && currentTargets.length > 0) {
+        selectedTargetId = currentTargets[0].target_id;
+      }
+
+      const tagBar = document.getElementById("targetTagBar");
+      if (currentTargets.length === 0) {
+        tagBar.innerHTML = '<span style="font-size:12px; color:var(--muted);">暂无目标，请点击上方「添加已有目标」或「＋ 新增目标」</span>';
+      } else {
+        tagBar.innerHTML = "";
+        currentTargets.forEach((t) => {
+          const isProf = !!t.is_from_profile;
+          const cntLabel = t.prompt_mode === "hybrid"
+            ? `文+${t.view_count}图`
+            : (t.prompt_mode === "text" ? "文" : `${t.view_count}图`);
+          const tag = document.createElement("div");
+          tag.className = "target-tag "
+            + (isProf ? "from-profile" : "from-custom")
+            + (t.target_id === selectedTargetId ? " selected" : "")
+            + (t.enabled ? "" : " paused");
+          tag.innerHTML = `
+            <span class="tdot" style="background:${t.color_hex};"></span>
+            <span>${t.name}</span>
+            <span class="tbadge">${isProf ? "档案" : "自建"}</span>
+            <span class="tcnt">(${cntLabel})</span>
+            <span class="tdel" title="移除该目标">×</span>
+          `;
+          tag.addEventListener("click", (e) => {
+            if (e.target.classList.contains("tdel")) return;
+            if (selectedTargetId !== t.target_id) {
+              selectedTargetId = t.target_id;
+              setFeatureEditorOpen(false);
+            }
+            renderTargets(currentTargets);
+          });
+          tag.querySelector(".tdel").addEventListener("click", async (e) => {
+            e.stopPropagation();
+            const res = await fetch(`/api/tasks/${currentTaskId}/targets/${t.target_id}`, { method: "DELETE" });
+            const data = await res.json();
+            if (res.ok) renderTargets(data.targets);
+          });
+          tagBar.appendChild(tag);
+        });
+      }
+
+      renderSelectedTargetEditor();
+    }
+
+    const featureCanvasSection = document.getElementById("featureCanvasSection");
+    const btnOpenFeatureEditor = document.getElementById("btnOpenFeatureEditor");
+
+    function setFeatureEditorOpen(open) {
+      featureCanvasSection.style.display = open ? "flex" : "none";
+      btnOpenFeatureEditor.style.display = open ? "none" : "block";
+      if (open && loadedImg) {
+        setTimeout(resizeCanvasBuffer, 20);
+      }
+    }
+
+    btnOpenFeatureEditor.addEventListener("click", () => setFeatureEditorOpen(true));
+    document.getElementById("btnCloseFeatureEditor").addEventListener("click", () => setFeatureEditorOpen(false));
+
+    function renderSelectedTargetEditor() {
+      const boxEl = document.getElementById("targetEditorBox");
+      const target = currentTargets.find((t) => t.target_id === selectedTargetId);
+      if (!target) {
+        boxEl.style.display = "none";
+        setFeatureEditorOpen(false);
+        return;
+      }
+      boxEl.style.display = "flex";
+      document.getElementById("editorColorDot").style.background = target.color_hex;
+      document.getElementById("editorTargetName").textContent = target.name;
+      document.getElementById("editorTextPrompt").value = target.text_prompt || "";
+      // Hide "存入档案库" button for targets already in the profile library
+      document.getElementById("btnSaveCurrentToProfile").style.display = target.is_from_profile ? "none" : "inline-block";
+      document.getElementById("btnToggleCurrentTarget").textContent = target.enabled ? "暂停追踪" : "恢复追踪";
+      document.getElementById("editorFeatureCount").textContent = `${target.view_count}`;
+
+      const strip = document.getElementById("editorFeatureStrip");
+      if (!target.views || target.views.length === 0) {
+        strip.innerHTML = '<span style="font-size:11.5px; color:var(--muted);">尚未录入特征，请点击上方「＋ 添加特征」</span>';
+      } else {
+        strip.innerHTML = "";
+        target.views.forEach((v) => {
+          const chip = document.createElement("div");
+          chip.className = "view-chip";
+          chip.innerHTML = `<img src="${v.thumb}" /><button class="vdel" title="删除此特征">×</button>`;
+          chip.querySelector(".vdel").addEventListener("click", async () => {
+            const res = await fetch(`/api/tasks/${currentTaskId}/targets/${target.target_id}/views/${v.view_id}`, { method: "DELETE" });
+            const data = await res.json();
+            if (res.ok) {
+              renderTargets(data.targets);
+              setToast(refToast, `已删除「${target.name}」的该特征图。`);
+            }
+          });
+          strip.appendChild(chip);
+        });
+      }
+      if (featureCanvasSection.style.display === "flex" && loadedImg) {
+        setTimeout(resizeCanvasBuffer, 20);
+      }
+    }
+
+    // Dropdown Profile Pool logic (supports multi-select batch adding)
+    const profilePoolDrop = document.getElementById("profilePoolDrop");
+    const poolSearchInput = document.getElementById("poolSearchInput");
+    const poolPickedHint = document.getElementById("poolPickedHint");
+    let poolSelectedIds = new Set();
+
+    function updatePoolFooter() {
+      poolPickedHint.textContent = `已选 ${poolSelectedIds.size} 个`;
+      document.getElementById("btnPoolConfirm").textContent = poolSelectedIds.size > 0
+        ? `确认添加 (${poolSelectedIds.size})`
+        : "确认添加";
+    }
+
+    function renderProfilePool(filterText = "") {
+      const box = document.getElementById("poolTagsContainer");
+      const q = filterText.trim().toLowerCase();
+      const list = q ? allProfiles.filter((p) => p.name.toLowerCase().includes(q)) : allProfiles;
+      if (!list || list.length === 0) {
+        box.innerHTML = '<span style="font-size:12px; color:var(--muted);">暂无匹配的档案目标</span>';
+        updatePoolFooter();
+        return;
+      }
+      box.innerHTML = "";
+      list.forEach((pf) => {
+        const isPicked = poolSelectedIds.has(pf.profile_id);
+        const tag = document.createElement("button");
+        tag.type = "button";
+        tag.className = "pool-tag" + (isPicked ? " picked" : "");
+        tag.innerHTML = `${pf.thumb ? `<img src="${pf.thumb}" />` : ""}<span>${pf.name}</span><span style="opacity:0.75;font-size:11px;">(${pf.view_count})</span>${isPicked ? "<span>✓</span>" : ""}`;
+        tag.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (poolSelectedIds.has(pf.profile_id)) poolSelectedIds.delete(pf.profile_id);
+          else poolSelectedIds.add(pf.profile_id);
+          renderProfilePool(poolSearchInput.value);
+        });
+        box.appendChild(tag);
+      });
+      updatePoolFooter();
+    }
+
+    document.getElementById("btnToggleProfilePool").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = !profilePoolDrop.classList.contains("open");
+      profilePoolDrop.classList.toggle("open", willOpen);
+      if (willOpen) {
+        poolSelectedIds.clear();
+        poolSearchInput.value = "";
+        renderProfilePool("");
+        poolSearchInput.focus();
+      }
+    });
+    document.getElementById("btnPoolCancel").addEventListener("click", () => {
+      poolSelectedIds.clear();
+      profilePoolDrop.classList.remove("open");
+    });
+    document.getElementById("btnPoolConfirm").addEventListener("click", async () => {
+      if (poolSelectedIds.size === 0) {
+        setToast(refToast, "请先点击选择至少一个档案标签！", true);
+        return;
+      }
+      const ids = Array.from(poolSelectedIds);
+      profilePoolDrop.classList.remove("open");
+      poolSelectedIds.clear();
+
+      let lastTargets = currentTargets;
+      let addedCount = 0;
+      let lastTid = selectedTargetId;
+      for (const pid of ids) {
+        const r = await fetch(`/api/tasks/${currentTaskId}/profiles/${pid}/load`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ replace_all: false }),
+        });
+        const d = await r.json();
+        if (!r.ok) {
+          setToast(refToast, `部分添加失败: ${d.detail}`, true);
+          break;
+        }
+        lastTargets = d.targets;
+        lastTid = d.target_id;
+        addedCount += 1;
+      }
+      if (addedCount > 0) {
+        selectedTargetId = lastTid;
+        renderTargets(lastTargets);
+        setToast(refToast, `已批量添加 ${addedCount} 个档案目标到追踪列表。`);
+      }
+    });
+    poolSearchInput.addEventListener("input", () => renderProfilePool(poolSearchInput.value));
+    document.addEventListener("click", (e) => {
+      if (!document.getElementById("poolAnchor").contains(e.target)) {
+        profilePoolDrop.classList.remove("open");
+      }
+    });
+
+    // Quick create custom target with default name (no upfront prompt)
+    document.getElementById("btnCreateTarget").addEventListener("click", async () => {
+      const defaultName = `自建目标 ${customTargetSeq++}`;
+      const res = await fetch(`/api/tasks/${currentTaskId}/targets/create`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: defaultName }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setToast(refToast, `创建失败: ${data.detail}`, true);
+        return;
+      }
+      selectedTargetId = data.target_id;
+      renderTargets(data.targets);
+      setToast(refToast, `已新建「${data.name}」，请上传/截帧框选后点「＋ 添加特征」，完成后可「存入档案库」。`);
+    });
+
+    // Toggle pause/resume on selected target
+    document.getElementById("btnToggleCurrentTarget").addEventListener("click", async () => {
+      const target = currentTargets.find((t) => t.target_id === selectedTargetId);
+      if (!target) return;
+      const res = await fetch(`/api/tasks/${currentTaskId}/targets/${target.target_id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !target.enabled }),
+      });
+      const data = await res.json();
+      if (res.ok) renderTargets(data.targets);
+    });
+
+    // Apply open-vocabulary English text prompt to currently selected target
+    document.getElementById("btnApplyTextPrompt").addEventListener("click", async () => {
+      const target = currentTargets.find((t) => t.target_id === selectedTargetId);
+      if (!target) return;
+      const text_prompt = document.getElementById("editorTextPrompt").value.trim();
+      setToast(refToast, text_prompt ? `正在编码文本提示「${text_prompt}」...` : "正在清除文本提示...");
+      try {
+        const res = await fetch(`/api/tasks/${currentTaskId}/targets/${target.target_id}/text`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text_prompt }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "设置失败");
+        renderTargets(data.targets);
+        const modeTxt = { text: "纯文本模式（跳过DINOv2更快）", hybrid: "图文混合模式", visual: "纯视觉模式", empty: "已清空" }[data.prompt_mode] || "";
+        setToast(refToast, `「${target.name}」已更新为 ${modeTxt}`);
+      } catch (err) {
+        setToast(refToast, `失败: ${err.message}`, true);
+      }
+    });
+
+    // Save-to-Profile Modal with Fuzzy Duplicate Detection & Dual Options (Save New vs Append to Old)
+    const saveModal = document.getElementById("saveProfileModal");
+    const modalNameInput = document.getElementById("modalProfileName");
+    const modalDupBox = document.getElementById("modalDupBox");
+    const modalDupList = document.getElementById("modalDupList");
+    const modalPrimaryRow = document.getElementById("modalPrimaryRow");
+
+    function closeSaveModal() {
+      saveModal.classList.remove("open");
+      modalDupBox.classList.remove("show");
+      modalPrimaryRow.style.display = "flex";
+    }
+    document.getElementById("btnCloseModal").addEventListener("click", closeSaveModal);
+    document.getElementById("btnModalCancel").addEventListener("click", closeSaveModal);
+
+    document.getElementById("btnSaveCurrentToProfile").addEventListener("click", () => {
+      const target = currentTargets.find((t) => t.target_id === selectedTargetId);
+      if (!target) return;
+      if (target.view_count === 0 && !target.text_prompt) {
+        setToast(refToast, "请先录入至少一个特征图或设置文本提示词，再存入档案库！", true);
+        return;
+      }
+      modalNameInput.value = target.name.startsWith("自建目标") ? "" : target.name;
+      modalDupBox.classList.remove("show");
+      modalPrimaryRow.style.display = "flex";
+      saveModal.classList.add("open");
+      modalNameInput.focus();
+    });
+
+    modalNameInput.addEventListener("input", () => {
+      modalDupBox.classList.remove("show");
+      modalPrimaryRow.style.display = "flex";
+    });
+
+    async function doSaveAsNewProfile(name) {
+      const target = currentTargets.find((t) => t.target_id === selectedTargetId);
+      if (!target) return;
+      const r = await fetch("/api/profiles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, task_id: currentTaskId, target_id: target.target_id }),
+      });
+      const d = await r.json();
+      if (!r.ok) { setToast(refToast, `存入档案库失败: ${d.detail}`, true); return; }
+      allProfiles = d.profiles;
+      renderProfiles(allProfiles);
+      renderTargets(d.targets);
+      closeSaveModal();
+      setToast(refToast, `已保存为新档案「${d.profile.name}」（${d.profile.view_count}个特征）！`);
+    }
+
+    document.getElementById("btnModalConfirm").addEventListener("click", async () => {
+      const name = modalNameInput.value.trim();
+      if (!name) { alert("请输入目标名称！"); return; }
+      try {
+        const sr = await fetch(`/api/profiles/search?q=${encodeURIComponent(name)}`);
+        const sd = await sr.json();
+        if (sr.ok && sd.matches && sd.matches.length > 0) {
+          const namesStr = sd.matches.map((m) => `「${m.name}」`).join("、");
+          document.getElementById("modalDupTitle").textContent = `档案库已有相似目标：${namesStr}，请选择处理方式：`;
+          modalDupList.innerHTML = sd.matches.map((m, idx) => `
+            <label class="dup-opt">
+              <input type="radio" name="dupProfilePick" value="${m.profile_id}" ${idx === 0 ? "checked" : ""} />
+              <span style="font-weight:600;">${m.name}</span>
+              <span style="margin-left:auto; color:var(--muted);">${m.view_count} 个特征</span>
+            </label>
+          `).join("");
+          modalDupBox.classList.add("show");
+          modalPrimaryRow.style.display = "none";
+          return;
+        }
+      } catch (_) {}
+      await doSaveAsNewProfile(name);
+    });
+
+    document.getElementById("btnModalSaveNew").addEventListener("click", async () => {
+      const name = modalNameInput.value.trim();
+      if (!name) return;
+      await doSaveAsNewProfile(name);
+    });
+
+    document.getElementById("btnModalAppendOld").addEventListener("click", async () => {
+      const target = currentTargets.find((t) => t.target_id === selectedTargetId);
+      const picked = document.querySelector('input[name="dupProfilePick"]:checked');
+      if (!target || !picked) return;
+      const pid = picked.value;
+      const r = await fetch(`/api/profiles/${pid}/append`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: target.name, task_id: currentTaskId, target_id: target.target_id }),
+      });
+      const d = await r.json();
+      if (!r.ok) { alert(`补充失败: ${d.detail}`); return; }
+      allProfiles = d.profiles;
+      renderProfiles(allProfiles);
+      renderTargets(d.targets);
+      closeSaveModal();
+      setToast(refToast, `已将特征补充到已有档案「${d.profile.name}」（现共 ${d.profile.view_count} 个特征）！`);
+    });
+
+    // =========================================================================
+    // Interactive Annotation Canvas (Zoom / Pan / Smart SAM Box&Click / Vertices)
+    // =========================================================================
+    const fileInput = document.getElementById("fileInput");
+    const refCanvas = document.getElementById("refCanvas");
+    const ctx = refCanvas.getContext("2d");
+    const placeholder = document.getElementById("canvasPlaceholder");
+    const modeHint = document.getElementById("modeHint");
+    const zoomLabel = document.getElementById("zoomLabel");
+
+    const MODE_HINTS = {
+      smart: "智能选区：拖拽粗框自动完整抠图（推荐），或单击点选；Shift+单击排除背景；拖动白色顶点微调边缘，右键删点，双击边线加点。",
+      lasso: "自由套索：按住左键沿边缘描一圈，松手自动闭合（支持滚轮放大后描边）。",
+      polygon: "多边形：依次点击轮廓拐角，双击或点绿色起点闭合；闭合后可拖顶点微调。",
+      rect: "矩形框：按住左键拖拽快速拉框。",
+    };
+
+    let drawMode = "smart";
+    let loadedFile = null, loadedImg = null;
+    let viewScale = 1.0, baseFit = { w: 440, h: 280 }, panX = 0, panY = 0;
+    let isPanning = false, spaceDown = false, panStart = { x: 0, y: 0, panX: 0, panY: 0 };
+    let dragging = false, box = null, polyPts = [], polyClosed = false, hoverNormPt = null;
+    let clickPrompts = [], smartDragStart = null, smartRoughBox = null;
+    let dragVertexIdx = -1, hoverVertexIdx = -1, hoverEdgeProj = null, segmentBusy = false;
+
+    function resizeCanvasBuffer() {
+      const wrap = document.getElementById("canvasWrap");
+      const dpr = window.devicePixelRatio || 1;
+      const cw = Math.max(280, wrap.clientWidth), ch = Math.max(220, wrap.clientHeight);
+      refCanvas.width = Math.round(cw * dpr);
+      refCanvas.height = Math.round(ch * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (loadedImg) {
+        const s = Math.min(cw / loadedImg.width, ch / loadedImg.height);
+        baseFit.w = loadedImg.width * s;
+        baseFit.h = loadedImg.height * s;
+      }
+      redrawCanvas();
+    }
+
+    function getImageDrawRect() {
+      const wrap = document.getElementById("canvasWrap");
+      const dw = baseFit.w * viewScale, dh = baseFit.h * viewScale;
+      return { dx: (wrap.clientWidth - dw) * 0.5 + panX, dy: (wrap.clientHeight - dh) * 0.5 + panY, dw, dh };
+    }
+    function imgToCanvas(nx, ny) {
+      const { dx, dy, dw, dh } = getImageDrawRect();
+      return { x: dx + nx * dw, y: dy + ny * dh };
+    }
+    function canvasToImg(cx, cy, clamp = true) {
+      const { dx, dy, dw, dh } = getImageDrawRect();
+      let nx = (cx - dx) / Math.max(dw, 1e-6), ny = (cy - dy) / Math.max(dh, 1e-6);
+      if (clamp) { nx = Math.max(0, Math.min(1, nx)); ny = Math.max(0, Math.min(1, ny)); }
+      return { x: nx, y: ny };
+    }
+    function getMouseCanvasPt(evt) {
+      const rect = refCanvas.getBoundingClientRect();
+      return { x: evt.clientX - rect.left, y: evt.clientY - rect.top };
+    }
+    function updateZoomLabel() { zoomLabel.textContent = `${Math.round(viewScale * 100)}%`; }
+    function resetView() { viewScale = 1.0; panX = 0; panY = 0; updateZoomLabel(); redrawCanvas(); }
+
+    function zoomAt(factor, pivot = null) {
+      if (!loadedImg) return;
+      const wrap = document.getElementById("canvasWrap");
+      const p = pivot || { x: wrap.clientWidth * 0.5, y: wrap.clientHeight * 0.5 };
+      const before = canvasToImg(p.x, p.y, false);
+      viewScale = Math.max(0.5, Math.min(14.0, viewScale * factor));
+      const { dx, dy, dw, dh } = getImageDrawRect();
+      panX += (p.x - (dx + before.x * dw));
+      panY += (p.y - (dy + before.y * dh));
+      updateZoomLabel();
+      redrawCanvas();
+    }
+
+    function focusOnTarget() {
+      if (!loadedImg) return;
+      let xs = [], ys = [];
+      if (drawMode === "rect" && box) { xs = [box.x1, box.x2]; ys = [box.y1, box.y2]; }
+      else if (polyPts.length >= 3) { xs = polyPts.map((p) => p.x); ys = polyPts.map((p) => p.y); }
+      else return;
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const wrap = document.getElementById("canvasWrap");
+      const s = Math.min((wrap.clientWidth * 0.65) / (Math.max(0.02, maxX - minX) * baseFit.w), (wrap.clientHeight * 0.65) / (Math.max(0.02, maxY - minY) * baseFit.h));
+      viewScale = Math.max(1.0, Math.min(12.0, s));
+      panX = (0.5 - 0.5 * (minX + maxX)) * baseFit.w * viewScale;
+      panY = (0.5 - 0.5 * (minY + maxY)) * baseFit.h * viewScale;
+      updateZoomLabel();
+      redrawCanvas();
+    }
+
+    document.getElementById("btnZoomIn").addEventListener("click", () => zoomAt(1.35));
+    document.getElementById("btnZoomOut").addEventListener("click", () => zoomAt(1 / 1.35));
+    document.getElementById("btnZoomReset").addEventListener("click", resetView);
+    document.getElementById("btnFocusTarget").addEventListener("click", focusOnTarget);
+
+    window.addEventListener("keydown", (e) => { if (e.code === "Space" && document.activeElement.tagName !== "INPUT") { spaceDown = true; refCanvas.style.cursor = "grab"; } });
+    window.addEventListener("keyup", (e) => { if (e.code === "Space") { spaceDown = false; if (!isPanning) refCanvas.style.cursor = "crosshair"; } });
+    refCanvas.addEventListener("wheel", (e) => { if (!loadedImg) return; e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.22 : 1 / 1.22, getMouseCanvasPt(e)); }, { passive: false });
+
+    function clearSelection() {
+      box = null; polyPts = []; polyClosed = false; clickPrompts = [];
+      smartDragStart = null; smartRoughBox = null; dragging = false; dragVertexIdx = -1; hoverVertexIdx = -1; hoverEdgeProj = null;
+      redrawCanvas();
+    }
+    function findNearVertex(cpt, r = 10) {
+      let best = -1, bd = r;
+      for (let i = 0; i < polyPts.length; i++) {
+        const vp = imgToCanvas(polyPts[i].x, polyPts[i].y);
+        const d = Math.hypot(cpt.x - vp.x, cpt.y - vp.y);
+        if (d <= bd) { bd = d; best = i; }
+      }
+      return best;
+    }
+    function findNearEdge(cpt, th = 10) {
+      if (!polyClosed || polyPts.length < 3) return { idx: -1, pt: null };
+      let bi = -1, bd = th, bestPt = null;
+      for (let i = 0; i < polyPts.length; i++) {
+        const a = imgToCanvas(polyPts[i].x, polyPts[i].y), b = imgToCanvas(polyPts[(i + 1) % polyPts.length].x, polyPts[(i + 1) % polyPts.length].y);
+        const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+        if (l2 < 1e-4) continue;
+        const t = Math.max(0, Math.min(1, ((cpt.x - a.x) * dx + (cpt.y - a.y) * dy) / l2));
+        const px = a.x + t * dx, py = a.y + t * dy;
+        const d = Math.hypot(cpt.x - px, cpt.y - py);
+        if (d <= bd) { bd = d; bi = i; bestPt = { x: px, y: py }; }
+      }
+      return { idx: bi, pt: bestPt };
+    }
+
+    async function runSmartSegment(roughBox = null) {
+      if (!loadedFile || segmentBusy) return;
+      if (!roughBox && clickPrompts.length === 0) return;
+      segmentBusy = true;
+      setToast(refToast, roughBox ? "正在按粗框自动完整抠图..." : "正在按点选位置自动分割...");
+      try {
+        const fd = new FormData();
+        fd.append("image", loadedFile);
+        if (roughBox) fd.append("bbox", JSON.stringify([+roughBox.x1.toFixed(5), +roughBox.y1.toFixed(5), +roughBox.x2.toFixed(5), +roughBox.y2.toFixed(5)]));
+        if (clickPrompts.length > 0) {
+          fd.append("points", JSON.stringify(clickPrompts.map((p) => [+p.x.toFixed(5), +p.y.toFixed(5)])));
+          fd.append("labels", JSON.stringify(clickPrompts.map((p) => p.label)));
+        }
+        const res = await fetch("/api/segment/point", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "分割失败");
+        polyPts = data.polygon.map(([nx, ny]) => ({ x: nx, y: ny }));
+        polyClosed = true;
+        redrawCanvas();
+        setToast(refToast, `分割完成（${data.vertex_count} 顶点），可点「聚焦目标」微调或直接下发。`);
+      } catch (err) {
+        setToast(refToast, `分割失败: ${err.message}`, true);
+      } finally { segmentBusy = false; }
+    }
+
+    document.querySelectorAll(".tool-btn[data-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        drawMode = btn.dataset.mode;
+        document.querySelectorAll(".tool-btn[data-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+        modeHint.textContent = MODE_HINTS[drawMode];
+        clearSelection();
+      });
+    });
+    document.getElementById("btnUndoPt").addEventListener("click", async () => {
+      if (drawMode === "smart" && clickPrompts.length > 0) {
+        clickPrompts.pop();
+        if (!clickPrompts.length) clearSelection(); else await runSmartSegment();
+      } else if (drawMode === "polygon" && polyPts.length > 0) {
+        if (polyClosed) polyClosed = false; else polyPts.pop();
+        redrawCanvas();
+      } else clearSelection();
+    });
+
+    function redrawCanvas() {
+      const wrap = document.getElementById("canvasWrap");
+      ctx.clearRect(0, 0, wrap.clientWidth, wrap.clientHeight);
+      if (!loadedImg) return;
+      const { dx, dy, dw, dh } = getImageDrawRect();
+      ctx.imageSmoothingEnabled = viewScale < 4;
+      ctx.drawImage(loadedImg, dx, dy, dw, dh);
+
+      if (drawMode === "smart" && smartRoughBox) {
+        const p1 = imgToCanvas(smartRoughBox.x1, smartRoughBox.y1), p2 = imgToCanvas(smartRoughBox.x2, smartRoughBox.y2);
+        ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2;
+        ctx.fillStyle = "rgba(56,189,248,0.14)";
+        ctx.fillRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y), Math.abs(p2.x - p1.x), Math.abs(p2.y - p1.y));
+        ctx.strokeRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y), Math.abs(p2.x - p1.x), Math.abs(p2.y - p1.y));
+        ctx.restore();
+      }
+      if (drawMode === "rect" && box) {
+        const p1 = imgToCanvas(box.x1, box.y1), p2 = imgToCanvas(box.x2, box.y2);
+        ctx.fillStyle = "rgba(16,185,129,0.18)"; ctx.strokeStyle = "#10b981"; ctx.lineWidth = 2.2;
+        ctx.fillRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y), Math.abs(p2.x - p1.x), Math.abs(p2.y - p1.y));
+        ctx.strokeRect(Math.min(p1.x, p2.x), Math.min(p1.y, p2.y), Math.abs(p2.x - p1.x), Math.abs(p2.y - p1.y));
+      } else if (polyPts.length > 0) {
+        const spts = polyPts.map((p) => imgToCanvas(p.x, p.y));
+        if (polyClosed && spts.length >= 3) {
+          ctx.save(); ctx.fillStyle = "rgba(0,0,0,0.45)";
+          ctx.beginPath(); ctx.rect(dx, dy, dw, dh);
+          ctx.moveTo(spts[0].x, spts[0].y); for (let i = 1; i < spts.length; i++) ctx.lineTo(spts[i].x, spts[i].y);
+          ctx.closePath(); ctx.fill("evenodd"); ctx.restore();
+        }
+        ctx.beginPath(); ctx.moveTo(spts[0].x, spts[0].y);
+        for (let i = 1; i < spts.length; i++) ctx.lineTo(spts[i].x, spts[i].y);
+        if (drawMode === "polygon" && !polyClosed && hoverNormPt) { const hp = imgToCanvas(hoverNormPt.x, hoverNormPt.y); ctx.lineTo(hp.x, hp.y); }
+        if (polyClosed) { ctx.closePath(); ctx.fillStyle = "rgba(16,185,129,0.14)"; ctx.fill(); }
+        ctx.strokeStyle = "#10b981"; ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.stroke();
+
+        if (drawMode === "smart" || drawMode === "polygon") {
+          spts.forEach((p, idx) => {
+            const hi = idx === hoverVertexIdx || idx === dragVertexIdx;
+            ctx.beginPath(); ctx.arc(p.x, p.y, hi ? 6.5 : 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = hi ? "#facc15" : "#ffffff"; ctx.fill();
+            ctx.strokeStyle = "#052e16"; ctx.lineWidth = 1.5; ctx.stroke();
+          });
+          // Visual hint dot when hovering over a closed edge (double-click to insert vertex)
+          if (polyClosed && hoverVertexIdx === -1 && hoverEdgeProj) {
+            ctx.beginPath(); ctx.arc(hoverEdgeProj.x, hoverEdgeProj.y, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(250, 204, 21, 0.85)"; ctx.fill();
+            ctx.strokeStyle = "#052e16"; ctx.lineWidth = 1.2; ctx.stroke();
+          }
+        }
+      }
+      if (drawMode === "smart" && clickPrompts.length > 0) {
+        clickPrompts.forEach((p) => {
+          const sp = imgToCanvas(p.x, p.y);
+          ctx.beginPath(); ctx.arc(sp.x, sp.y, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = p.label === 1 ? "#10b981" : "#ef4444"; ctx.fill();
+          ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+        });
+      }
+    }
+
+    function clearCanvasImage() {
+      loadedFile = null;
+      loadedImg = null;
+      fileInput.value = "";
+      refCanvas.style.display = "none";
+      placeholder.style.display = "flex";
+      viewScale = 1.0;
+      panX = 0;
+      panY = 0;
+      updateZoomLabel();
+      clearSelection();
+    }
+
+    document.getElementById("btnClearCanvasImg").addEventListener("click", () => {
+      clearCanvasImage();
+      setToast(refToast, "已清空画布，可重新选择本地照片或截取当前直播帧。");
+    });
+
+    function loadReferenceFileToCanvas(file, tip) {
+      loadedFile = file;
+      const img = new Image();
+      img.onload = () => {
+        loadedImg = img; refCanvas.style.display = "block"; placeholder.style.display = "none";
+        viewScale = 1.0; panX = 0; panY = 0; updateZoomLabel(); resizeCanvasBuffer(); clearSelection();
+        setToast(refToast, tip);
+      };
+      img.src = URL.createObjectURL(file);
+    }
+
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files[0]) loadReferenceFileToCanvas(e.target.files[0], "照片已加载：拖拽粗框自动完整抠图，或切换工具手动勾勒。");
+    });
+    window.addEventListener("resize", () => { if (loadedImg) resizeCanvasBuffer(); });
+
+    refCanvas.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (!loadedImg || !(drawMode === "smart" || drawMode === "polygon") || !polyClosed) return;
+      const vi = findNearVertex(getMouseCanvasPt(e), 11);
+      if (vi !== -1 && polyPts.length > 3) { polyPts.splice(vi, 1); redrawCanvas(); }
+    });
+    refCanvas.addEventListener("mousedown", (e) => {
+      if (!loadedImg) return;
+      const cpt = getMouseCanvasPt(e);
+      if (e.button === 1 || (e.button === 0 && spaceDown)) {
+        e.preventDefault(); isPanning = true; panStart = { x: cpt.x, y: cpt.y, panX, panY }; refCanvas.style.cursor = "grabbing"; return;
+      }
+      if (e.button !== 0) return;
+      if ((drawMode === "smart" || drawMode === "polygon") && polyClosed && polyPts.length >= 3) {
+        const vi = findNearVertex(cpt, 10);
+        if (vi !== -1) { dragVertexIdx = vi; refCanvas.style.cursor = "grabbing"; redrawCanvas(); return; }
+        // Clicking on a closed edge reserves the gesture for dblclick vertex insertion
+        // instead of triggering smart re-segmentation or resetting the polygon.
+        const edgeHit = findNearEdge(cpt, 10);
+        if (edgeHit.idx !== -1) { return; }
+      }
+      const npt = canvasToImg(cpt.x, cpt.y);
+      if (drawMode === "smart") { smartDragStart = { cx: cpt.x, cy: cpt.y, nx: npt.x, ny: npt.y, shift: e.shiftKey }; smartRoughBox = null; }
+      else if (drawMode === "rect") { dragging = true; box = { x1: npt.x, y1: npt.y, x2: npt.x, y2: npt.y }; redrawCanvas(); }
+      else if (drawMode === "lasso") { dragging = true; polyPts = [npt]; polyClosed = false; redrawCanvas(); }
+      else if (drawMode === "polygon") {
+        if (polyClosed) { polyPts = [npt]; polyClosed = false; }
+        else if (polyPts.length >= 3 && Math.hypot(cpt.x - imgToCanvas(polyPts[0].x, polyPts[0].y).x, cpt.y - imgToCanvas(polyPts[0].x, polyPts[0].y).y) <= 12) polyClosed = true;
+        else polyPts.push(npt);
+        redrawCanvas();
+      }
+    });
+    refCanvas.addEventListener("dblclick", (e) => {
+      if (!loadedImg) return;
+      const cpt = getMouseCanvasPt(e);
+      if (drawMode === "polygon" && polyPts.length >= 3 && !polyClosed) { polyClosed = true; redrawCanvas(); return; }
+      if ((drawMode === "smart" || drawMode === "polygon") && polyClosed && polyPts.length >= 3) {
+        const edgeHit = findNearEdge(cpt, 12);
+        if (edgeHit.idx !== -1 && edgeHit.pt) {
+          polyPts.splice(edgeHit.idx + 1, 0, canvasToImg(edgeHit.pt.x, edgeHit.pt.y));
+          hoverEdgeProj = null;
+          redrawCanvas();
+        }
+      }
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!loadedImg) return;
+      const cpt = getMouseCanvasPt(e);
+      if (isPanning) { panX = panStart.panX + (cpt.x - panStart.x); panY = panStart.panY + (cpt.y - panStart.y); redrawCanvas(); return; }
+      const npt = canvasToImg(cpt.x, cpt.y);
+      if (dragVertexIdx !== -1) { polyPts[dragVertexIdx] = npt; redrawCanvas(); return; }
+      if (drawMode === "smart" && smartDragStart) {
+        if (Math.hypot(cpt.x - smartDragStart.cx, cpt.y - smartDragStart.cy) > 8) { smartRoughBox = { x1: smartDragStart.nx, y1: smartDragStart.ny, x2: npt.x, y2: npt.y }; redrawCanvas(); }
+        return;
+      }
+      if ((drawMode === "smart" || drawMode === "polygon") && polyClosed && polyPts.length >= 3) {
+        const vi = findNearVertex(cpt, 10);
+        const edgeHit = vi === -1 ? findNearEdge(cpt, 10) : { idx: -1, pt: null };
+        const edgeChanged = (edgeHit.pt !== null) !== (hoverEdgeProj !== null)
+          || (edgeHit.pt && hoverEdgeProj && Math.hypot(edgeHit.pt.x - hoverEdgeProj.x, edgeHit.pt.y - hoverEdgeProj.y) > 1);
+        if (vi !== hoverVertexIdx || edgeChanged) {
+          hoverVertexIdx = vi;
+          hoverEdgeProj = edgeHit.pt;
+          refCanvas.style.cursor = vi !== -1 ? "grab" : (edgeHit.idx !== -1 ? "copy" : (spaceDown ? "grab" : "crosshair"));
+          redrawCanvas();
+        }
+      }
+      if (drawMode === "rect" && dragging) { box.x2 = npt.x; box.y2 = npt.y; redrawCanvas(); }
+      else if (drawMode === "lasso" && dragging) {
+        const last = polyPts[polyPts.length - 1];
+        if (!last || Math.hypot(cpt.x - imgToCanvas(last.x, last.y).x, cpt.y - imgToCanvas(last.x, last.y).y) >= 3) { polyPts.push(npt); redrawCanvas(); }
+      } else if (drawMode === "polygon" && !polyClosed && polyPts.length > 0) { hoverNormPt = npt; redrawCanvas(); }
+    });
+    window.addEventListener("mouseup", async () => {
+      if (isPanning) { isPanning = false; refCanvas.style.cursor = spaceDown ? "grab" : "crosshair"; return; }
+      if (dragVertexIdx !== -1) { dragVertexIdx = -1; refCanvas.style.cursor = "crosshair"; redrawCanvas(); return; }
+      if (drawMode === "smart" && smartDragStart) {
+        const st = smartDragStart, rb = smartRoughBox; smartDragStart = null; smartRoughBox = null;
+        if (rb) { clickPrompts = []; await runSmartSegment(rb); }
+        else { clickPrompts.push({ x: st.nx, y: st.ny, label: st.shift ? 0 : 1 }); redrawCanvas(); await runSmartSegment(null); }
+        return;
+      }
+      if (drawMode === "lasso" && dragging) { dragging = false; if (polyPts.length >= 3) polyClosed = true; else polyPts = []; redrawCanvas(); }
+      else dragging = false;
+    });
+
+    // Add feature view to currently selected target tag
+    document.getElementById("btnAddFeature").addEventListener("click", async () => {
+      const target = currentTargets.find((t) => t.target_id === selectedTargetId);
+      if (!target) { setToast(refToast, "请先点击选择一个目标标签！", true); return; }
+      if (!loadedFile) { setToast(refToast, "请先上传参考图或截取直播帧！", true); return; }
+
+      const fd = new FormData();
+      fd.append("image", loadedFile);
+      fd.append("normalized", "true");
+      fd.append("replace_all", "false");
+      fd.append("name", target.name);
+      fd.append("target_id", target.target_id);
+
+      if (drawMode === "rect") {
+        if (!box) { setToast(refToast, "请先框选目标！", true); return; }
+        fd.append("x1", Math.min(box.x1, box.x2).toFixed(5));
+        fd.append("y1", Math.min(box.y1, box.y2).toFixed(5));
+        fd.append("x2", Math.max(box.x1, box.x2).toFixed(5));
+        fd.append("y2", Math.max(box.y1, box.y2).toFixed(5));
+      } else {
+        if (polyPts.length < 3) { setToast(refToast, "请先圈选出目标轮廓！", true); return; }
+        polyClosed = true; redrawCanvas();
+        fd.append("polygon", JSON.stringify(polyPts.map((p) => [+p.x.toFixed(5), +p.y.toFixed(5)])));
+      }
+
+      setToast(refToast, `正在为「${target.name}」提取并添加特征...`);
+      try {
+        const res = await fetch(`/api/tasks/${currentTaskId}/targets`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "添加特征失败");
+        renderTargets(data.targets);
+        clearCanvasImage();
+        setToast(refToast, `已为「${data.name}」添加特征（当前共 ${data.view_count} 个特征 | ${data.mode === "mask" ? "精确轮廓" : "矩形"}），可继续选图添加。`);
+      } catch (err) { setToast(refToast, `失败: ${err.message}`, true); }
+    });
+
+    // =========================================================================
+    // Profiles Library (Fuzzy Search + Accordion Feature Views + Confirm Delete)
+    // =========================================================================
+    function syncProfilePicker() {
+      if (profilePoolDrop.classList.contains("open")) {
+        renderProfilePool(poolSearchInput.value);
+      }
+    }
+
+    function renderProfiles(profiles) {
+      const el = document.getElementById("profileList");
+      if (!profiles || profiles.length === 0) {
+        el.innerHTML = '<div class="empty-box">暂无匹配的目标档案</div>';
+        return;
+      }
+      el.innerHTML = "";
+      profiles.forEach((pf) => {
+        const wrap = document.createElement("div");
+        const isExpanded = expandedProfileIds.has(pf.profile_id);
+        wrap.className = "profile-row-wrap" + (isExpanded ? " expanded" : "");
+        wrap.innerHTML = `
+          <div class="profile-row">
+            <span class="pchev">▶</span>
+            <img src="${pf.thumb || ""}" />
+            <div class="pinfo">
+              <div class="pname">${pf.name}</div>
+              <div class="pmeta">${pf.text_prompt ? `文本:${pf.text_prompt} · ` : ""}${pf.view_count} 个特征图 · ID: ${pf.profile_id}</div>
+            </div>
+            <button class="btn-danger b-del" style="padding:5px 10px; font-size:11.5px;">删除</button>
+          </div>
+          <div class="profile-views-drawer">
+            <div class="view-strip"></div>
+          </div>
+        `;
+
+        // Click row toggles accordion drawer to show feature images
+        wrap.querySelector(".profile-row").addEventListener("click", (e) => {
+          if (e.target.closest(".b-del")) return;
+          if (expandedProfileIds.has(pf.profile_id)) {
+            expandedProfileIds.delete(pf.profile_id);
+            wrap.classList.remove("expanded");
+          } else {
+            expandedProfileIds.add(pf.profile_id);
+            wrap.classList.add("expanded");
+          }
+        });
+
+        // Single delete button with confirmation dialog
+        wrap.querySelector(".b-del").addEventListener("click", async (e) => {
+          e.stopPropagation();
+          if (!confirm(`确定要删除目标档案「${pf.name}」吗？删除后不可恢复。`)) return;
+          const r = await fetch(`/api/profiles/${pf.profile_id}`, { method: "DELETE" });
+          const d = await r.json();
+          if (r.ok) {
+            allProfiles = d.profiles;
+            expandedProfileIds.delete(pf.profile_id);
+            syncProfilePicker();
+            await filterProfilesBySearch();
+            setToast(profileToast, `已删除档案「${pf.name}」。`);
+          }
+        });
+
+        // Render feature thumbnails inside accordion drawer with individual delete '×'
+        const strip = wrap.querySelector(".view-strip");
+        (pf.views || []).forEach((v) => {
+          const chip = document.createElement("div");
+          chip.className = "view-chip";
+          chip.innerHTML = `<img src="${v.thumb}" /><button class="vdel" title="删除此特征图">×</button>`;
+          chip.querySelector(".vdel").addEventListener("click", async (e) => {
+            e.stopPropagation();
+            const r = await fetch(`/api/profiles/${pf.profile_id}/views/${v.view_id}`, { method: "DELETE" });
+            const d = await r.json();
+            if (r.ok) {
+              allProfiles = d.profiles;
+              syncProfilePicker();
+              await filterProfilesBySearch();
+              setToast(profileToast, `已从档案「${pf.name}」中删除该特征图。`);
+            }
+          });
+          strip.appendChild(chip);
+        });
+
+        el.appendChild(wrap);
+      });
+    }
+
+    async function filterProfilesBySearch() {
+      const q = document.getElementById("profileSearchInput").value.trim();
+      const url = q ? `/api/profiles?q=${encodeURIComponent(q)}` : "/api/profiles";
+      const r = await fetch(url);
+      const d = await r.json();
+      if (r.ok) renderProfiles(d.profiles);
+    }
+
+    document.getElementById("profileSearchInput").addEventListener("input", filterProfilesBySearch);
+
+    // =========================================================================
+    // Params, Diagnostics & Webhook Alerts
+    // =========================================================================
+    const btnQuickDebug = document.getElementById("btnQuickDebug");
+    const chkDebugOverlay = document.getElementById("chkDebugOverlay");
+
+    function applyParamsToUI(p) {
+      if (!p) return;
+      document.getElementById("slHigh").value = p.sim_high_thresh;
+      document.getElementById("valHigh").textContent = Number(p.sim_high_thresh).toFixed(2);
+      document.getElementById("slLow").value = p.sim_low_thresh;
+      document.getElementById("valLow").textContent = Number(p.sim_low_thresh).toFixed(2);
+      document.getElementById("slColor").value = p.color_weight;
+      document.getElementById("valColor").textContent = Number(p.color_weight).toFixed(2);
+      document.getElementById("slInt").value = p.detect_interval;
+      document.getElementById("valInt").textContent = p.detect_interval;
+      document.getElementById("chkSahi").checked = !!p.enable_sahi_fallback;
+      chkDebugOverlay.checked = !!p.debug_overlay;
+      btnQuickDebug.classList.toggle("on", !!p.debug_overlay);
+      btnQuickDebug.textContent = p.debug_overlay ? "🔍 诊断信息: 开" : "🔍 诊断信息: 关";
+    }
+
+    async function pushParams() {
+      const payload = {
+        sim_high_thresh: parseFloat(document.getElementById("slHigh").value),
+        sim_low_thresh: parseFloat(document.getElementById("slLow").value),
+        color_weight: parseFloat(document.getElementById("slColor").value),
+        detect_interval: parseInt(document.getElementById("slInt").value, 10),
+        enable_sahi_fallback: document.getElementById("chkSahi").checked,
+        debug_overlay: chkDebugOverlay.checked,
+      };
+      applyParamsToUI(payload);
+      await fetch(`/api/tasks/${currentTaskId}/params`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+    }
+    ["slHigh", "slLow", "slColor", "slInt", "chkSahi", "chkDebugOverlay"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", pushParams);
+    });
+    ["slHigh", "slLow", "slColor", "slInt"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", () => {
+        document.getElementById("valHigh").textContent = parseFloat(document.getElementById("slHigh").value).toFixed(2);
+        document.getElementById("valLow").textContent = parseFloat(document.getElementById("slLow").value).toFixed(2);
+        document.getElementById("valColor").textContent = parseFloat(document.getElementById("slColor").value).toFixed(2);
+        document.getElementById("valInt").textContent = document.getElementById("slInt").value;
+      });
+    });
+    btnQuickDebug.addEventListener("click", () => {
+      chkDebugOverlay.checked = !chkDebugOverlay.checked;
+      pushParams();
+    });
+
+    function applyAlertConfigToUI(c) {
+      if (!c) return;
+      document.getElementById("chkAlertEnabled").checked = !!c.enabled;
+      document.getElementById("chkAlertSnap").checked = !!c.include_snapshot;
+      document.getElementById("webhookUrl").value = c.webhook_url || "";
+      document.getElementById("alertDwell").value = c.dwell_sec || 3;
+      document.getElementById("alertCooldown").value = c.cooldown_sec || 5;
+      const evs = new Set(c.events || []);
+      document.querySelectorAll(".ev-chk").forEach((el) => { el.checked = evs.has(el.value); });
+    }
+
+    function renderAlertFeed(events) {
+      const feed = document.getElementById("alertFeed");
+      if (!events || events.length === 0) {
+        feed.innerHTML = '<div class="empty-box">暂无告警记录</div>'; return;
+      }
+      const evLabel = { target_appeared: "目标出现", target_dwelling: "持续停留", target_lost: "目标离开", webhook_test: "连通测试" };
+      feed.innerHTML = events.map((ev) => {
+        const dt = new Date(ev.timestamp * 1000).toLocaleTimeString();
+        return `
+          <div class="alert-item">
+            <div class="atop">
+              <span>[${evLabel[ev.event_type] || ev.event_type}] ${ev.target_name} #${ev.track_id}</span>
+              <span style="color:#34d399;">${ev.webhook_status || "-"}</span>
+            </div>
+            <div class="ameta">${dt} · 得分 ${ev.score} · 停留 ${ev.dwell_sec}s</div>
+          </div>`;
+      }).join("");
+    }
+
+    document.getElementById("btnSaveAlert").addEventListener("click", async () => {
+      const events = [...document.querySelectorAll(".ev-chk:checked")].map((e) => e.value);
+      const payload = {
+        enabled: document.getElementById("chkAlertEnabled").checked,
+        include_snapshot: document.getElementById("chkAlertSnap").checked,
+        webhook_url: document.getElementById("webhookUrl").value.trim(),
+        dwell_sec: parseFloat(document.getElementById("alertDwell").value) || 3,
+        cooldown_sec: parseFloat(document.getElementById("alertCooldown").value) || 5,
+        events,
+      };
+      const r = await fetch(`/api/tasks/${currentTaskId}/alerts/config`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+      if (r.ok) setToast(alertToast, "Webhook 告警配置已保存生效。");
+    });
+
+    document.getElementById("btnTestAlert").addEventListener("click", async () => {
+      setToast(alertToast, "正在发送测试 Webhook...");
+      const r = await fetch(`/api/tasks/${currentTaskId}/alerts/test`, { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) setToast(alertToast, `测试失败: ${d.detail}`, true);
+      else { renderAlertFeed(d.events); setToast(alertToast, `测试成功: ${d.detail}`); }
+    });
+
+    // =========================================================================
+    // Stream Start / Stop / Push / Live Snapshot (Single Toggle Buttons)
+    // =========================================================================
+    btnToggleAnalysis.addEventListener("click", async () => {
+      if (isTaskRunning) {
+        await fetch(`/api/tasks/${currentTaskId}/stop`, { method: "POST" });
+        isTaskRunning = false;
+        isTaskPushing = false;
+        syncToggleButtons();
+        setToast(streamToast, "实时分析与推流已停止。");
+        refreshTaskListBadges();
+        return;
+      }
+      const input_url = document.getElementById("inputUrl").value.trim();
+      const output_url = document.getElementById("outputUrl").value.trim();
+      const output_fps = parseInt(document.getElementById("outputFps").value, 10) || 25;
+      const r = await fetch(`/api/tasks/${currentTaskId}/start`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ input_url, output_url, output_fps, enable_push: false }),
+      });
+      const d = await r.json();
+      if (!r.ok) setToast(streamToast, `启动失败: ${d.detail}`, true);
+      else {
+        isTaskRunning = true;
+        syncToggleButtons();
+        setToast(streamToast, "实时分析已启动（网页预览模式）。");
+        refreshTaskListBadges();
+      }
+    });
+
+    btnTogglePush.addEventListener("click", async () => {
+      if (isTaskPushing) {
+        await fetch(`/api/tasks/${currentTaskId}/push/stop`, { method: "POST" });
+        isTaskPushing = false;
+        syncToggleButtons();
+        setToast(streamToast, "已停止推流（分析与预览继续运行）。");
+        return;
+      }
+      const output_url = document.getElementById("outputUrl").value.trim();
+      const output_fps = parseInt(document.getElementById("outputFps").value, 10) || 25;
+      const r = await fetch(`/api/tasks/${currentTaskId}/push/start`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ output_url, output_fps }),
+      });
+      const d = await r.json();
+      if (!r.ok) setToast(streamToast, `开启推流失败: ${d.detail}`, true);
+      else {
+        isTaskPushing = true;
+        syncToggleButtons();
+        setToast(streamToast, `RTMP 推流已开启 -> ${output_url}`);
+      }
+    });
+
+    document.getElementById("btnSnapView").addEventListener("click", async () => {
+      setToast(streamToast, "正在截取当前无框直播帧...");
+      try {
+        const r = await fetch(`/api/tasks/${currentTaskId}/snapshot?t=${Date.now()}`);
+        if (!r.ok) { const e = await r.json().catch(() => ({ detail: "截帧失败" })); throw new Error(e.detail); }
+        const blob = await r.blob();
+        // Switch left panel to Target tab, open feature editor & smart mode
+        document.querySelector('.side-nav button[data-tab="paneTargets"]').click();
+        setFeatureEditorOpen(true);
+        drawMode = "smart";
+        document.querySelectorAll(".tool-btn[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === "smart"));
+        modeHint.textContent = MODE_HINTS.smart;
+        loadReferenceFileToCanvas(new File([blob], `snap_${Date.now()}.jpg`, { type: "image/jpeg" }), "已截取当前直播帧！请拖拽粗框抠选目标，然后下发或追加视角。");
+        setToast(streamToast, "已将纯净直播帧发送至左侧画布。");
+      } catch (err) { setToast(streamToast, `截帧失败: ${err.message}`, true); }
+    });
+
+    async function refreshTaskListBadges() {
+      const r = await fetch("/api/tasks");
+      const d = await r.json();
+      if (r.ok) { allTasks = d.tasks; renderTaskTabs(); }
+    }
+
+    // Boot
+    async function boot() {
+      const tr = await fetch("/api/tasks");
+      const td = await tr.json();
+      allTasks = td.tasks;
+      defaultsCfg = td.defaults;
+      document.getElementById("outputFps").value = defaultsCfg.output_fps;
+
+      const pr = await fetch("/api/profiles");
+      const pd = await pr.json();
+      if (pd.ok) {
+        allProfiles = pd.profiles;
+        syncProfilePicker();
+        renderProfiles(allProfiles);
+      }
+
+      await selectTask(allTasks[0].task_id);
+    }
+    boot();
+  </script>
+</body>
+</html>

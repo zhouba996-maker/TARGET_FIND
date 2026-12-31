@@ -1,0 +1,49 @@
+{
+  "profile_id": "4b0f06bf",
+  "name": "洁柔纸巾",
+  "created_at": 1798622166.946119,
+  "view_count": 3,
+  "params": {
+    "sim_high_thresh": 0.62,
+    "sim_low_thresh": 0.48,
+    "yoloe_conf": 0.12,
+    "detect_interval": 2,
+    "color_weight": 0.18,
+    "enable_sahi_fallback": true
+  },
+  "views": [
+    {
+      "view_id": "21eda7de",
+      "mode": "mask",
+      "bbox": [
+        80,
+        294,
+        306,
+        470
+      ],
+      "thumb_file": "view_0.jpg"
+    },
+    {
+      "view_id": "da93c7f5",
+      "mode": "mask",
+      "bbox": [
+        72,
+        231,
+        267,
+        374
+      ],
+      "thumb_file": "view_1.jpg"
+    },
+    {
+      "view_id": "81a03d21",
+      "mode": "mask",
+      "bbox": [
+        112,
+        267,
+        275,
+        417
+      ],
+      "thumb_file": "view_2.jpg"
+    }
+  ]
+}

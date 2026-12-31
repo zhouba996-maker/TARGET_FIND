@@ -1,0 +1,49 @@
+{
+  "profile_id": "0f54b2c5",
+  "name": "特百惠黑杯子",
+  "created_at": 1798621846.5663762,
+  "view_count": 3,
+  "params": {
+    "sim_high_thresh": 0.62,
+    "sim_low_thresh": 0.48,
+    "yoloe_conf": 0.12,
+    "detect_interval": 2,
+    "color_weight": 0.18,
+    "enable_sahi_fallback": true
+  },
+  "views": [
+    {
+      "view_id": "3d5a3fc6",
+      "mode": "mask",
+      "bbox": [
+        181,
+        156,
+        284,
+        395
+      ],
+      "thumb_file": "view_0.jpg"
+    },
+    {
+      "view_id": "c816511b",
+      "mode": "mask",
+      "bbox": [
+        184,
+        272,
+        306,
+        436
+      ],
+      "thumb_file": "view_1.jpg"
+    },
+    {
+      "view_id": "e1c3ba94",
+      "mode": "mask",
+      "bbox": [
+        190,
+        371,
+        333,
+        506
+      ],
+      "thumb_file": "view_2.jpg"
+    }
+  ]
+}
